@@ -1,0 +1,34 @@
+﻿{
+  "id": "ufm9q8oyeqj1ejp8bggutyky",
+  "title": "当上游数据发生字段变更时，如何自动触发下游模型重训流水线？",
+  "content": "## 解读\n在国内真实业务里，上游数据往往来自**数据中台**、**离线数仓（Hive/Iceberg）**或**实时Kafka Topic**，字段变更可能由业务方、数据产品或监管要求驱动。一旦字段名、类型、枚举值或分布发生漂移，直接喂给百亿/千亿参数大模型继续微调，轻则效果劣化，重则输出违规内容。因此，面试官想考察的是：  \n1. 能否在**数据层**第一时间捕获变更事件；  \n2. 能否在**模型层**评估变更对指标的影响；  \n3. 能否在**LLMOps层**把“感知→评估→决策→重训→上线”做成**自动化闭环**，并满足国内**数据安全合规**与**GPU预算审批**流程。\n\n## 知识点\n1. **数据契约中心（Schema Registry）**：对Hive、Kafka、Pulsar表做版本化管理，任何字段变更会推送**SchemaVersionChangeEvent**到内部事件总线。  \n2. **数据质量探针（Great Expectations、Deequ）**：在字段级配置**分布漂移阈值**（PSI>0.2、KS>0.3），异常时抛出**DataQualityAlert**。  \n3. **事件驱动编排引擎**：使用**Apache Airflow 2.0+Triggerer**或**自研EventBridge**，监听上述两类事件，自动拉起**模型影响评估DAG**。  \n4. **模型影响评估**：快速用**小样本增量**（例如10%数据）做**Shadow Fine-tune**，对比 baseline 的**Reward Model 得分**、**安全审核通过率**、**业务ROI指标**；若下降超**5%**即判定需全量重训。  \n5. **合规闸口**：在DAG里内置**数据出境审查**、**个人信息脱敏校验**节点，未通过则暂停并告警。  \n6. **资源审批**：对接公司**GPU预算系统**，自动提交**重训资源申请单**，审批通过后调用**Kubernetes+Volcano**弹性队列。  \n7. **灰度上线**：重训完触发**A/B熔断框架**，先放**5%流量**，观察**内容安全分数**与**业务转化**，无异常再全量。  \n8. **审计留痕**：全程写回**ML Metadata Store**，满足国内**生成式AI备案**要求，支持监管抽查。\n\n## 答案\n“我会在数据层、模型层、流程层三道防线实现自动触发：  \n第一，数据层：所有上游表强制注册到**Schema Registry**，字段变更会实时产生**SchemaVersionChangeEvent**；同时每日跑**Great Expectations**批检，发现分布漂移即抛**DataQualityAlert**。  \n第二，事件层：把两类事件统一接入**自研EventBridge**，通过**CloudEvents 1.0**规范推送到**Airflow Triggerer**，自动拉起**impact_assessment_dag**。  \n第三，评估层：该DAG先用**10%增量数据**做**LoRA Shadow Fine-tune**，对比 baseline 的**Reward Score**、**安全审核通过率**、**业务核心指标**；若任一指标下降超**5%**，则标记为**must_retrain**，并调用**GPU预算API**提交**弹性资源申请**；审批通过后触发**全量重训DAG**，重训完走**灰度A/B**与**内容安全熔断**，最终**自动上线**。  \n整个链路在**ML Metadata Store**留痕，满足**生成式AI服务管理暂行办法**的审计要求，且全部代码用**Python+YAML**描述，方便二次开发。”\n\n## 拓展思考\n1. 如果字段变更发生在**实时Kafka Topic**，但下游微调依赖**离线Hive快照**，如何对齐**流与批的事件时间窗口**？  \n2. 当**百亿模型全量重训一次成本超20万元**，如何引入**继续学习（Continual Learning）**+**Experience Replay**，把“必须重训”降级为“**增量合并**”？  \n3. 在**多租户**场景下，同一字段变更可能影响**N个业务方模型**，如何设计**事件广播**与**优先级队列**，避免**GPU资源死锁**？",
+  "chapter": {
+    "id": "uow6be9rnw9g41q60g9ngo8u",
+    "title": "数据版本控制与血缘追踪（Data Lineage）",
+    "parent": {
+      "id": "fe3yw8pzpynbmr4xxhg1zv0n",
+      "title": "数据准备与清洗"
+    }
+  },
+  "notebook": {
+    "id": "p2f3x0sibgh6jwd640426rg8",
+    "title": "大模型应用开发",
+    "isEnabled": true,
+    "latestVersion": null
+  },
+  "previousArticle": {
+    "id": "o76ro0ggrguqk3zbdh122bjj",
+    "title": "如何用 DVC + Git LFS 管理 500GB 微调数据集并支持回滚到任意版本？"
+  },
+  "nextArticle": {
+    "id": "w2rcpswhhc7e8m6klyh8k6io",
+    "title": "请设计一个 JSON-LD 描述方案，记录每条样本的原始来源、清洗算子、时间戳。"
+  },
+  "url": "https://www.cms365.cn/question/ufm9q8oyeqj1ejp8bggutyky",
+  "class_name": "ant-card-body",
+  "class_text": "/\n\n大模型应用开发\n\n/\n\n数据准备与清洗\n\n/\n\n数据版本控制与血缘追踪（Data Lineage）\n\n当上游数据发生字段变更时，如何自动触发下游模型重训流水线？\n\n解读\n\n在国内真实业务里，上游数据往往来自 数据中台 、 离线数仓（Hive/Iceberg） 或 实时Kafka Topic ，字段变更可能由业务方、数据产品或监管要求驱动。一旦字段名、类型、枚举值或分布发生漂移，直接喂给百亿/千亿参数大模型继续微调，轻则效果劣化，重则输出违规内容。因此，面试官想考察的是：\n\n能否在 数据层 第一时间捕获变更事件；\n\n能否在 模型层 评估变更对指标的影响；\n\n能否在 LLMOps层 把“感知→评估→决策→重训→上线”做成 自动化闭环 ，并满足国内 数据安全合规 与 GPU预算审批 流程。\n\n知识点\n\n数据契约中心（Schema Registry） ：对Hive、Kafka、Pulsar表做版本化管理，任何字段变更会推送 SchemaVersionChangeEvent 到内部事件总线。\n\n数据质量探针（Great Expectations、Deequ） ：在字段级配置 分布漂移阈值 （PSI>0.2、KS>0.3），异常时抛出 DataQualityAlert 。\n\n事件驱动编排引擎 ：使用 Apache Airflow 2.0+Triggerer 或 自研EventBridge ，监听上述两类事件，自动拉起 模型影响评估DAG 。\n\n模型影响评估 ：快速用 小样本增量 （例如10%数据）做 Shadow Fine-tune ，对比 baseline 的 Reward Model 得分 、 安全审核通过率 、 业务ROI指标 ；若下降超**5%**即判定需全量重训。\n\n合规闸口 ：在DAG里内置 数据出境审查 、 个人信息脱敏校验 节点，未通过则暂停并告警。\n\n资源审批 ：对接公司 GPU预算系统 ，自动提交 重训资源申请单 ，审批通过后调用 Kubernetes+Volcano 弹性队列。\n\n灰度上线 ：重训完触发 A/B熔断框架 ，先放 5%流量 ，观察 内容安全分数 与 业务转化 ，无异常再全量。\n\n审计留痕 ：全程写回 ML Metadata Store ，满足国内 生成式AI备案 要求，支持监管抽查。\n\n答案\n\n“我会在数据层、模型层、流程层三道防线实现自动触发：\n\n第一，数据层：所有上游表强制注册到 Schema Registry ，字段变更会实时产生 SchemaVersionChangeEvent ；同时每日跑 Great Expectations 批检，发现分布漂移即抛 DataQualityAlert 。\n\n第二，事件层：把两类事件统一接入 自研EventBridge ，通过 CloudEvents 1.0 规范推送到 Airflow Triggerer ，自动拉起 impact_assessment_dag 。\n\n第三，评估层：该DAG先用 10%增量数据 做 LoRA Shadow Fine-tune ，对比 baseline 的 Reward Score 、 安全审核通过率 、 业务核心指标 ；若任一指标下降超 5% ，则标记为 must_retrain ，并调用 GPU预算API 提交 弹性资源申请 ；审批通过后触发 全量重训DAG ，重训完走 灰度A/B 与 内容安全熔断 ，最终 自动上线 。\n\n整个链路在 ML Metadata Store 留痕，满足 生成式AI服务管理暂行办法 的审计要求，且全部代码用 Python+YAML 描述，方便二次开发。”\n\n拓展思考\n\n如果字段变更发生在 实时Kafka Topic ，但下游微调依赖 离线Hive快照 ，如何对齐 流与批的事件时间窗口 ？\n\n当 百亿模型全量重训一次成本超20万元 ，如何引入 继续学习（Continual Learning） + Experience Replay ，把“必须重训”降级为“ 增量合并 ”？\n\n在 多租户 场景下，同一字段变更可能影响 N个业务方模型 ，如何设计 事件广播 与 优先级队列 ，避免 GPU资源死锁 ？",
+  "navigation_text": "上一题： 如何用 DVC + Git LFS 管理 500GB 微调数据集并支持回滚到任意版本？ 下一题： 请设计一个 JSON-LD 描述方案，记录每条样本的原始来源、清洗算子、时间戳。 返回题库",
+  "next_url": "https://www.cms365.cn/question/w2rcpswhhc7e8m6klyh8k6io",
+  "has_next_question": true,
+  "card_body_text": "/\n\n大模型应用开发\n\n/\n\n数据准备与清洗\n\n/\n\n数据版本控制与血缘追踪（Data Lineage）\n\n当上游数据发生字段变更时，如何自动触发下游模型重训流水线？\n\n解读\n\n在国内真实业务里，上游数据往往来自 数据中台 、 离线数仓（Hive/Iceberg） 或 实时Kafka Topic ，字段变更可能由业务方、数据产品或监管要求驱动。一旦字段名、类型、枚举值或分布发生漂移，直接喂给百亿/千亿参数大模型继续微调，轻则效果劣化，重则输出违规内容。因此，面试官想考察的是：\n\n能否在 数据层 第一时间捕获变更事件；\n\n能否在 模型层 评估变更对指标的影响；\n\n能否在 LLMOps层 把“感知→评估→决策→重训→上线”做成 自动化闭环 ，并满足国内 数据安全合规 与 GPU预算审批 流程。\n\n知识点\n\n数据契约中心（Schema Registry） ：对Hive、Kafka、Pulsar表做版本化管理，任何字段变更会推送 SchemaVersionChangeEvent 到内部事件总线。\n\n数据质量探针（Great Expectations、Deequ） ：在字段级配置 分布漂移阈值 （PSI>0.2、KS>0.3），异常时抛出 DataQualityAlert 。\n\n事件驱动编排引擎 ：使用 Apache Airflow 2.0+Triggerer 或 自研EventBridge ，监听上述两类事件，自动拉起 模型影响评估DAG 。\n\n模型影响评估 ：快速用 小样本增量 （例如10%数据）做 Shadow Fine-tune ，对比 baseline 的 Reward Model 得分 、 安全审核通过率 、 业务ROI指标 ；若下降超**5%**即判定需全量重训。\n\n合规闸口 ：在DAG里内置 数据出境审查 、 个人信息脱敏校验 节点，未通过则暂停并告警。\n\n资源审批 ：对接公司 GPU预算系统 ，自动提交 重训资源申请单 ，审批通过后调用 Kubernetes+Volcano 弹性队列。\n\n灰度上线 ：重训完触发 A/B熔断框架 ，先放 5%流量 ，观察 内容安全分数 与 业务转化 ，无异常再全量。\n\n审计留痕 ：全程写回 ML Metadata Store ，满足国内 生成式AI备案 要求，支持监管抽查。\n\n答案\n\n“我会在数据层、模型层、流程层三道防线实现自动触发：\n\n第一，数据层：所有上游表强制注册到 Schema Registry ，字段变更会实时产生 SchemaVersionChangeEvent ；同时每日跑 Great Expectations 批检，发现分布漂移即抛 DataQualityAlert 。\n\n第二，事件层：把两类事件统一接入 自研EventBridge ，通过 CloudEvents 1.0 规范推送到 Airflow Triggerer ，自动拉起 impact_assessment_dag 。\n\n第三，评估层：该DAG先用 10%增量数据 做 LoRA Shadow Fine-tune ，对比 baseline 的 Reward Score 、 安全审核通过率 、 业务核心指标 ；若任一指标下降超 5% ，则标记为 must_retrain ，并调用 GPU预算API 提交 弹性资源申请 ；审批通过后触发 全量重训DAG ，重训完走 灰度A/B 与 内容安全熔断 ，最终 自动上线 。\n\n整个链路在 ML Metadata Store 留痕，满足 生成式AI服务管理暂行办法 的审计要求，且全部代码用 Python+YAML 描述，方便二次开发。”\n\n拓展思考\n\n如果字段变更发生在 实时Kafka Topic ，但下游微调依赖 离线Hive快照 ，如何对齐 流与批的事件时间窗口 ？\n\n当 百亿模型全量重训一次成本超20万元 ，如何引入 继续学习（Continual Learning） + Experience Replay ，把“必须重训”降级为“ 增量合并 ”？\n\n在 多租户 场景下，同一字段变更可能影响 N个业务方模型 ，如何设计 事件广播 与 优先级队列 ，避免 GPU资源死锁 ？"
+}

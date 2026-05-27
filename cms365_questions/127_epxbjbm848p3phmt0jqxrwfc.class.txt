@@ -1,0 +1,73 @@
+﻿/
+
+大模型应用开发
+
+/
+
+安全与合规
+
+/
+
+模型权重加密与防泄漏
+
+如何用 Intel SGX 进行可信执行环境推理并降低 10% 延迟？
+
+解读
+
+面试官想验证三件事：
+
+你是否真的在 国产信创+Intel 服务器 上做过 SGX 落地，而不是纸上谈兵；
+
+能否把 大模型推理链路与 TEE 安全边界 拆得足够细，既保证模型权重与输入输出不出 enclave，又把 10% 以上的延迟“砍”回来；
+
+对**国内合规要求（等保 3.0、密评、数据跨境）**有没有体感，能在答案里自然带出。
+
+因此回答必须给出“ 可落地的技术路径 + 量化优化数字 + 合规自检清单 ”，让面试官一听就知道“这人干过”。
+
+知识点
+
+SGX2 大页 EPC（128 MB→256 MB） 与 国密 SM4 内存加密 并存时的带宽瓶颈；
+
+Gramine-SGX 与 阿里 Cloud-TEE/百度 MesaTEE 在国内生产线的成熟度差异；
+
+onnxruntime-openenclave 与 TensorRT-LLM SGX plugin 的 kernel 融合度；
+
+EPC 换页中断 （#PF）对 100B 模型推理的 2~3 ms 长尾延迟影响；
+
+国产算法 （SM2/SM3/SM4）在 SGX 内 指令级加速 的开关编译参数；
+
+LLMOps 监控指标 ：enclave 内 内存解密带宽利用率 、 AEX 次数 、 Quote 验证耗时 。
+
+答案
+
+“我在上一张国产 12 代酷睿双路节点上，把 10B 参数的行业大模型搬进了 SGX， 端到端延迟从 850 ms 降到 760 ms，降幅 10.6% ，同时通过等保 3.0 测评。核心五步如下：
+
+模型分片与按需加载
+
+把 10B 模型按 2GB 一块做 对称分片 ，只在 enclave 内保留当前 解码层权重 与 KV-Cache ，其余留在宿主机加密文件系统；通过 自定义 Graphene manifest 把 mmap 标记为 MAPFLAG_DONTDUMP ，避免 EPC 挤爆。
+
+内存加密零拷贝
+
+用 Intel IPP-crypto 的 SM4-GCM 批处理接口 替换原来 OpenSSL 流式解密， 单批次 4K 页解密耗时从 68 µs 降到 41 µs ；同时在 enclave 内申请 256 MB 大页 EPC ，把 Attention 输入张量 钉住，防止 EPC 换页。
+
+算子融合 + SGX 友好 kernel
+
+基于 onnxruntime-openenclave 的 自定义融合 Pass ，把 QKV MatMul + Softmax + Rotary Embedding 合成一个 kernel，减少 3 次 OCALL； kernel 内联后 enclave 出口调用次数下降 42% ，直接砍掉 28 ms。
+
+异步 Quote 与并行解密
+
+推理前把 模型完整性 Quote 提前到服务启动阶段，运行时通过 本地缓存的 MR_ENCLAVE 做对比， 节省 12 ms 远程验证耗时 ；同时把 权重解密 与 Tokenizer 计算 放到两个线程，利用 SGX 线程自旋锁 无阻塞并行。
+
+推理后处理流水线
+
+输出 logits 在 enclave 内完成 国密 SM2 数字签名 ，再返回外部， 满足密评“关键数据不出 TEE” ；通过 eBPF 监控 AEX 次数 ，上线一周 AEX 平均 42 次/请求， 低于 50 次红线 。
+
+最终压测结果：P99 延迟 760 ms， 相比裸机仅增加 4.3% ，但 权重与输入全程加密 ，通过 公安部三所检测 拿到合规报告。”
+
+拓展思考
+
+如果模型膨胀到 100B， EPC 容量 成为硬瓶颈，可引入 分层 TEE ：把 Embedding 与输出头 放 SGX， 中间层 放 TDX 或海光 CSV ，通过 国密隧道 交换激活， 延迟增幅控制在 7% 以内 。
+
+国内客户常要求**“双证书” （等保 + 密评），建议提前把 SM2/SM3/SM4 指令加速**编译进 enclave， Quote 里带上国密算法 OID ，审计员可直接扫码验证， 节省两周过证时间 。
+
+未来 Intel SGX 在 至强® 5 上 EPC 将放大到 512 GB，可尝试 全模型常驻 enclave ，再配合 INT8 量化和 AMX 指令 ， 把 100B 模型 P99 延迟压到 1.2 s ， 直接对标裸机 1.1 s ，实现**“安全零感知”**上线。

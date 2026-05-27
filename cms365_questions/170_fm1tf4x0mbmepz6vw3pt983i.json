@@ -1,0 +1,34 @@
+﻿{
+  "id": "fm1tf4x0mbmepz6vw3pt983i",
+  "title": "当生成 Go 代码缺少 error handling 时，如何基于 AST 自动修复？",
+  "content": "## 解读\n面试官想验证三件事：  \n1. 你是否真的写过 **Go 代码生成/修复** 这类“大模型落地”任务；  \n2. 能否把 **AST 操作、静态分析、LLM 生成** 串成一条自动化链路；  \n3. 是否具备 **LLMOps 视角**：修复脚本要可灰度、可回滚、可监控，而不是一次性脚本。  \n\n国内真实场景里，大模型生成的 Go 代码常直接 `return resp, nil`，把 `err` 吞掉；线上一旦 panic，就是 **P0 故障**。所以这道题不是考“写个正则”，而是考“用 AST 精准补 err，并嵌入 CI/CD”。\n\n## 知识点\n1. **go/ast + go/parser + go/token**：官方三件套，可**无损保留注释与格式化**。  \n2. **ssa/ssautil**：若需跨函数数据流分析（看 err 是否已向上传递），可二次精修。  \n3. **dst（decorative syntax tree）**：比 ast 多承载注释、空行，**适合回写代码**。  \n4. **errwrap / pkg/errors 风格**：国内大厂内部规范普遍要求 `errors.Wrap(err, \"desc\")`。  \n5. **LLMOps 钩子**：把修复逻辑做成 **pre-commit 插件** 或 **GitHub Action**，产出 metrics（修复行数、误报率），写入 **Prometheus + Grafana**。  \n6. **灰度策略**：按文件/服务维度做 **feature flag**，先让 5% 仓库试点，再全量。  \n\n## 答案\n给出一个可落地的 **四阶段方案**，可直接写进简历项目经验。  \n\n阶段一：AST 扫描  \n用 `go/parser.ParseFile(fset, filename, src, parser.ParseComments)` 得到 **ast.File**；  \n自写 `ast.Inspect` 回调，定位到 **所有 CallExpr 返回 (T, error)** 但**左侧只接收了 T** 的 AssignStmt；  \n记录缺失的 `Ident` 行号、函数名、error 类型。  \n\n阶段二：补 err 变量  \n在 **同一 Scope** 内插入 `var err error`（若未声明）；  \n把原 `a := f()` 改写成 `a, err := f()`；  \n若后续已有 `if err != nil { return ... }` 则跳过，否则进入阶段三。  \n\n阶段三：生成 nil 判断与包裹  \n按公司规范生成  \n```go\nif err != nil {\n    return ..., errors.Wrap(err, \"pkg.Method: f failed\")\n}\n```  \n利用 `dst` 把节点插到 **StatementList 的下一位置**，再 `dst.Print` 回写文件；  \n**保留原始注释与 import 顺序**，避免 review 噪音。  \n\n阶段四：LLMOps 闭环  \n1. 封装成 **errfix-cli**，在 CI 的 `lint` job 里运行；  \n2. 结果 diff 若不为空，自动提 **MR 并打 tag `auto-err`**，指定 **code-owner**  review；  \n3. 把“修复数/扫描数”写入 **Prometheus**，告警误报率 >2% 时回滚规则；  \n4. 每周用 **大模型重训** 提示模板：把误报片段当负例，减少下次生成裸调用的概率。  \n\n## 拓展思考\n1. **多文件跨包场景**：若 err 需要透传给调用者，可用 **ssa 构建调用图**，只在叶子函数补日志，中间函数只透传，避免重复 Wrap。  \n2. **并发模式**：Go 中常见 `go f()` 启动 goroutine 丢失 err；可自动改写为 `golang.org/x/sync/errgroup.Group`，把 err 回收到主 goroutine。  \n3. **与 Service Mesh 联动**：修复后的 err 统一带 **request-id header**，通过 **OpenTelemetry** 上报，方便在 **Kiali** 做分布式追踪。  \n4. **大模型自我迭代**：把“AST 修复结果”再喂给 **预训练模型** 做 **RLHF 奖励模型**，让模型原生生成带 err 的代码，**最终目标是“生成即正确”，不再需要修复**。",
+  "chapter": {
+    "id": "dgxkk3lb03e36wq98f2momz0",
+    "title": "多语言代码生成（Python/Java/Go）一致性",
+    "parent": {
+      "id": "ekaodsz5rfffogte6uufqn0e",
+      "title": "代码生成与解释"
+    }
+  },
+  "notebook": {
+    "id": "p2f3x0sibgh6jwd640426rg8",
+    "title": "大模型应用开发",
+    "isEnabled": true,
+    "latestVersion": null
+  },
+  "previousArticle": {
+    "id": "zdfptpl32g16yf8t8sqy9g4b",
+    "title": "如何设计跨语言基准并验证算法逻辑等价？"
+  },
+  "nextArticle": {
+    "id": "l2z4zgida7m3ae12paf6ge04",
+    "title": "如何采用语法检查器实时拦截编译错误并反馈？"
+  },
+  "url": "https://www.cms365.cn/question/fm1tf4x0mbmepz6vw3pt983i",
+  "class_name": "ant-card-body",
+  "class_text": "/\n\n大模型应用开发\n\n/\n\n代码生成与解释\n\n/\n\n多语言代码生成（Python/Java/Go）一致性\n\n当生成 Go 代码缺少 error handling 时，如何基于 AST 自动修复？\n\n解读\n\n面试官想验证三件事：\n\n你是否真的写过 Go 代码生成/修复 这类“大模型落地”任务；\n\n能否把 AST 操作、静态分析、LLM 生成 串成一条自动化链路；\n\n是否具备 LLMOps 视角 ：修复脚本要可灰度、可回滚、可监控，而不是一次性脚本。\n\n国内真实场景里，大模型生成的 Go 代码常直接 return resp, nil ，把 err 吞掉；线上一旦 panic，就是 P0 故障 。所以这道题不是考“写个正则”，而是考“用 AST 精准补 err，并嵌入 CI/CD”。\n\n知识点\n\ngo/ast + go/parser + go/token ：官方三件套，可 无损保留注释与格式化 。\n\nssa/ssautil ：若需跨函数数据流分析（看 err 是否已向上传递），可二次精修。\n\ndst（decorative syntax tree） ：比 ast 多承载注释、空行， 适合回写代码 。\n\nerrwrap / pkg/errors 风格 ：国内大厂内部规范普遍要求 errors.Wrap(err, \"desc\") 。\n\nLLMOps 钩子 ：把修复逻辑做成 pre-commit 插件 或 GitHub Action ，产出 metrics（修复行数、误报率），写入 Prometheus + Grafana 。\n\n灰度策略 ：按文件/服务维度做 feature flag ，先让 5% 仓库试点，再全量。\n\n答案\n\n给出一个可落地的 四阶段方案 ，可直接写进简历项目经验。\n\n阶段一：AST 扫描\n\n用 go/parser.ParseFile(fset, filename, src, parser.ParseComments) 得到 ast.File ；\n\n自写 ast.Inspect 回调，定位到 所有 CallExpr 返回 (T, error) 但 左侧只接收了 T 的 AssignStmt；\n\n记录缺失的 Ident 行号、函数名、error 类型。\n\n阶段二：补 err 变量\n\n在 同一 Scope 内插入 var err error （若未声明）；\n\n把原 a := f() 改写成 a, err := f() ；\n\n若后续已有 if err != nil { return ... } 则跳过，否则进入阶段三。\n\n阶段三：生成 nil 判断与包裹\n\n按公司规范生成\n\nif err != nil {\nreturn ..., errors.Wrap(err, \"pkg.Method: f failed\")\n}\n\n利用 dst 把节点插到 StatementList 的下一位置 ，再 dst.Print 回写文件；\n\n保留原始注释与 import 顺序 ，避免 review 噪音。\n\n阶段四：LLMOps 闭环\n\n封装成 errfix-cli ，在 CI 的 lint job 里运行；\n\n结果 diff 若不为空，自动提 MR 并打 tag auto-err ，指定 code-owner review；\n\n把“修复数/扫描数”写入 Prometheus ，告警误报率 >2% 时回滚规则；\n\n每周用 大模型重训 提示模板：把误报片段当负例，减少下次生成裸调用的概率。\n\n拓展思考\n\n多文件跨包场景 ：若 err 需要透传给调用者，可用 ssa 构建调用图 ，只在叶子函数补日志，中间函数只透传，避免重复 Wrap。\n\n并发模式 ：Go 中常见 go f() 启动 goroutine 丢失 err；可自动改写为 golang.org/x/sync/errgroup.Group ，把 err 回收到主 goroutine。\n\n与 Service Mesh 联动 ：修复后的 err 统一带 request-id header ，通过 OpenTelemetry 上报，方便在 Kiali 做分布式追踪。\n\n大模型自我迭代 ：把“AST 修复结果”再喂给 预训练模型 做 RLHF 奖励模型 ，让模型原生生成带 err 的代码， 最终目标是“生成即正确”，不再需要修复 。",
+  "navigation_text": "上一题： 如何设计跨语言基准并验证算法逻辑等价？ 下一题： 如何采用语法检查器实时拦截编译错误并反馈？ 返回题库",
+  "next_url": "https://www.cms365.cn/question/l2z4zgida7m3ae12paf6ge04",
+  "has_next_question": true,
+  "card_body_text": "/\n\n大模型应用开发\n\n/\n\n代码生成与解释\n\n/\n\n多语言代码生成（Python/Java/Go）一致性\n\n当生成 Go 代码缺少 error handling 时，如何基于 AST 自动修复？\n\n解读\n\n面试官想验证三件事：\n\n你是否真的写过 Go 代码生成/修复 这类“大模型落地”任务；\n\n能否把 AST 操作、静态分析、LLM 生成 串成一条自动化链路；\n\n是否具备 LLMOps 视角 ：修复脚本要可灰度、可回滚、可监控，而不是一次性脚本。\n\n国内真实场景里，大模型生成的 Go 代码常直接 return resp, nil ，把 err 吞掉；线上一旦 panic，就是 P0 故障 。所以这道题不是考“写个正则”，而是考“用 AST 精准补 err，并嵌入 CI/CD”。\n\n知识点\n\ngo/ast + go/parser + go/token ：官方三件套，可 无损保留注释与格式化 。\n\nssa/ssautil ：若需跨函数数据流分析（看 err 是否已向上传递），可二次精修。\n\ndst（decorative syntax tree） ：比 ast 多承载注释、空行， 适合回写代码 。\n\nerrwrap / pkg/errors 风格 ：国内大厂内部规范普遍要求 errors.Wrap(err, \"desc\") 。\n\nLLMOps 钩子 ：把修复逻辑做成 pre-commit 插件 或 GitHub Action ，产出 metrics（修复行数、误报率），写入 Prometheus + Grafana 。\n\n灰度策略 ：按文件/服务维度做 feature flag ，先让 5% 仓库试点，再全量。\n\n答案\n\n给出一个可落地的 四阶段方案 ，可直接写进简历项目经验。\n\n阶段一：AST 扫描\n\n用 go/parser.ParseFile(fset, filename, src, parser.ParseComments) 得到 ast.File ；\n\n自写 ast.Inspect 回调，定位到 所有 CallExpr 返回 (T, error) 但 左侧只接收了 T 的 AssignStmt；\n\n记录缺失的 Ident 行号、函数名、error 类型。\n\n阶段二：补 err 变量\n\n在 同一 Scope 内插入 var err error （若未声明）；\n\n把原 a := f() 改写成 a, err := f() ；\n\n若后续已有 if err != nil { return ... } 则跳过，否则进入阶段三。\n\n阶段三：生成 nil 判断与包裹\n\n按公司规范生成\n\nif err != nil {\nreturn ..., errors.Wrap(err, \"pkg.Method: f failed\")\n}\n\n利用 dst 把节点插到 StatementList 的下一位置 ，再 dst.Print 回写文件；\n\n保留原始注释与 import 顺序 ，避免 review 噪音。\n\n阶段四：LLMOps 闭环\n\n封装成 errfix-cli ，在 CI 的 lint job 里运行；\n\n结果 diff 若不为空，自动提 MR 并打 tag auto-err ，指定 code-owner review；\n\n把“修复数/扫描数”写入 Prometheus ，告警误报率 >2% 时回滚规则；\n\n每周用 大模型重训 提示模板：把误报片段当负例，减少下次生成裸调用的概率。\n\n拓展思考\n\n多文件跨包场景 ：若 err 需要透传给调用者，可用 ssa 构建调用图 ，只在叶子函数补日志，中间函数只透传，避免重复 Wrap。\n\n并发模式 ：Go 中常见 go f() 启动 goroutine 丢失 err；可自动改写为 golang.org/x/sync/errgroup.Group ，把 err 回收到主 goroutine。\n\n与 Service Mesh 联动 ：修复后的 err 统一带 request-id header ，通过 OpenTelemetry 上报，方便在 Kiali 做分布式追踪。\n\n大模型自我迭代 ：把“AST 修复结果”再喂给 预训练模型 做 RLHF 奖励模型 ，让模型原生生成带 err 的代码， 最终目标是“生成即正确”，不再需要修复 。"
+}

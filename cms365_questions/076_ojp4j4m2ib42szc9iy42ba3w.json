@@ -1,0 +1,34 @@
+﻿{
+  "id": "ojp4j4m2ib42szc9iy42ba3w",
+  "title": "如何基于敏感度指标选择 8bit 量化哪些通道并给出公式？",
+  "content": "## 解读\n国内大模型落地必须兼顾**显存占用**与**业务精度**，8bit 量化是**推理加速**环节的核心手段。面试官问“选哪些通道”，实质在考察候选人能否把**理论敏感度**转化为**工程可落地的通道级掩码**，并给出**可复现的公式**，而非简单调用 torch.quantization。回答时要体现对**LLMOps 持续监控**的闭环思维：量化后如果业务指标下跌，如何快速定位是哪些通道惹的祸。\n\n## 知识点\n1. **敏感度定义**：量化前后输出余弦相似度下降 ΔC 或下游任务指标下降 ΔKPI。  \n2. **通道级敏感度**：对 Conv1d/Linear 的 weight tensor W∈ℝ^{C_out×C_in}，按**输出通道**维度计算敏感度 S_c。  \n3. **Outlier 与熵**：国内生产环境普遍用**校准集≤1024 条真实业务语料**，统计各通道最大值 ∣W_c∣_∞ 或熵 H(W_c)，作为敏感度近似。  \n4. **硬件对齐**：NVIDIA A800 的 8bit Tensor Core 要求**通道数 64 对齐**，掩码需补零到 64 的整数倍，否则算子回退到 FP16，Latency 反而恶化。  \n5. **LLMOps 回滚**：把敏感度掩码 M 作为**模型元数据**写入 Model Registry，一旦线上 KPI 下跌，可**秒级回滚**到 M′ 而不重新训练。\n\n## 答案\n步骤一：在校准集 X 上收集浮点输出  \nY = X · W^T ，‖Y‖_F 作为金标准。  \n\n步骤二：对第 c 个输出通道做 8bit 对称量化  \nW_c^quant = round(W_c / scale_c) · scale_c ，  \nscale_c = max(∣W_c∣) / 127 。  \n\n步骤三：定义通道级敏感度  \n**S_c = 1 − cos(Y_c , Y_c^quant)** ，  \n其中 Y_c^quant = X · (W_c^quant)^T 。  \n\n步骤四：引入业务容忍阈值 ε（国内推荐 ε=0.005，对应下游 F1 下降 ≤0.3%）  \n**掩码 M_c = 1_{S_c > ε}** ，  \nM_c=1 的通道保持 FP16，其余走 INT8。  \n\n步骤五：硬件对齐  \n把 M 按 64 通道粒度做 **OR 池化**：  \nM′_g = max_{c∈g} M_c ，g=⌊c/64⌋，  \n最终 **量化通道数 = ∑(1−M′)** ，  \n显存节省率 **η = 1 − (∑(1−M′)+2·∑M′)/2C_out ≈ 0.45×(1−∑M′/C_out)** 。  \n\n步骤六：写入 LLMOps 监控  \n把 (S_c, M′, η) 作为**量化指纹**随模型一起打包，线上若出现生成重复率上升，可一键回滚 M′。\n\n## 拓展思考\n1. **动态敏感度**：在 **continual learning** 场景，新增领域数据后需**周级重新校准** S_c，否则旧 M′ 可能让新知识遗忘。  \n2. **混合精度升级**：把敏感度公式推广到 **4bit 分组量化**，S_c 改为 **逐组余弦距离**，掩码粒度从通道降到 group=128，可在 A800 上再省 25% 显存，但需验证 **group-wise scale 的共享策略**是否引入 kernel launch 开销。  \n3. **国产芯片适配**：昇腾 910B 的 8bit Matmul 要求 **N=32 对齐**，公式中池化粒度需改为 32；若直接套用 NVIDIA 的 64 对齐掩码，会触发 **ASCEND_OP_CAST** 回退，Latency 增加 18%，这是国产化部署的**隐形坑点**。",
+  "chapter": {
+    "id": "gfe3cz8qig3w5o9wjw36v31m",
+    "title": "KV-Cache 压缩与量化策略",
+    "parent": {
+      "id": "b41xdh7vpigzwopcpwgzbt4y",
+      "title": "推理加速与优化"
+    }
+  },
+  "notebook": {
+    "id": "p2f3x0sibgh6jwd640426rg8",
+    "title": "大模型应用开发",
+    "isEnabled": true,
+    "latestVersion": null
+  },
+  "previousArticle": {
+    "id": "eunh9oug7og84u81q7kkjy15",
+    "title": "如何评估多模态检索结果的相关性并构建人工评估协议？"
+  },
+  "nextArticle": {
+    "id": "j2o9hqcsldo3iithygcwq2hj",
+    "title": "当序列长度 64k 时，如何采用滑动窗口 KV-cache 节省显存？"
+  },
+  "url": "https://www.cms365.cn/question/ojp4j4m2ib42szc9iy42ba3w",
+  "class_name": "ant-card-body",
+  "class_text": "/\n\n大模型应用开发\n\n/\n\n推理加速与优化\n\n/\n\nKV-Cache 压缩与量化策略\n\n如何基于敏感度指标选择 8bit 量化哪些通道并给出公式？\n\n解读\n\n国内大模型落地必须兼顾 显存占用 与 业务精度 ，8bit 量化是 推理加速 环节的核心手段。面试官问“选哪些通道”，实质在考察候选人能否把 理论敏感度 转化为 工程可落地的通道级掩码 ，并给出 可复现的公式 ，而非简单调用 torch.quantization。回答时要体现对 LLMOps 持续监控 的闭环思维：量化后如果业务指标下跌，如何快速定位是哪些通道惹的祸。\n\n知识点\n\n敏感度定义 ：量化前后输出余弦相似度下降 ΔC 或下游任务指标下降 ΔKPI。\n\n通道级敏感度 ：对 Conv1d/Linear 的 weight tensor W∈ℝ^{C_out×C_in}，按 输出通道 维度计算敏感度 S_c。\n\nOutlier 与熵 ：国内生产环境普遍用 校准集≤1024 条真实业务语料 ，统计各通道最大值 ∣W_c∣_∞ 或熵 H(W_c)，作为敏感度近似。\n\n硬件对齐 ：NVIDIA A800 的 8bit Tensor Core 要求 通道数 64 对齐 ，掩码需补零到 64 的整数倍，否则算子回退到 FP16，Latency 反而恶化。\n\nLLMOps 回滚 ：把敏感度掩码 M 作为 模型元数据 写入 Model Registry，一旦线上 KPI 下跌，可 秒级回滚 到 M′ 而不重新训练。\n\n答案\n\n步骤一：在校准集 X 上收集浮点输出\n\nY = X · W^T ，‖Y‖_F 作为金标准。\n\n步骤二：对第 c 个输出通道做 8bit 对称量化\n\nW_c^quant = round(W_c / scale_c) · scale_c ，\n\nscale_c = max(∣W_c∣) / 127 。\n\n步骤三：定义通道级敏感度\n\nS_c = 1 − cos(Y_c , Y_c^quant) ，\n\n其中 Y_c^quant = X · (W_c^quant)^T 。\n\n步骤四：引入业务容忍阈值 ε（国内推荐 ε=0.005，对应下游 F1 下降 ≤0.3%）\n\n掩码 M_c = 1_{S_c > ε} ，\n\nM_c=1 的通道保持 FP16，其余走 INT8。\n\n步骤五：硬件对齐\n\n把 M 按 64 通道粒度做 OR 池化 ：\n\nM′ g = max {c∈g} M_c ，g=⌊c/64⌋，\n\n最终 量化通道数 = ∑(1−M′) ，\n\n显存节省率 η = 1 − (∑(1−M′)+2·∑M′)/2C_out ≈ 0.45×(1−∑M′/C_out) 。\n\n步骤六：写入 LLMOps 监控\n\n把 (S_c, M′, η) 作为 量化指纹 随模型一起打包，线上若出现生成重复率上升，可一键回滚 M′。\n\n拓展思考\n\n动态敏感度 ：在 continual learning 场景，新增领域数据后需 周级重新校准 S_c，否则旧 M′ 可能让新知识遗忘。\n\n混合精度升级 ：把敏感度公式推广到 4bit 分组量化 ，S_c 改为 逐组余弦距离 ，掩码粒度从通道降到 group=128，可在 A800 上再省 25% 显存，但需验证 group-wise scale 的共享策略 是否引入 kernel launch 开销。\n\n国产芯片适配 ：昇腾 910B 的 8bit Matmul 要求 N=32 对齐 ，公式中池化粒度需改为 32；若直接套用 NVIDIA 的 64 对齐掩码，会触发 ASCEND_OP_CAST 回退，Latency 增加 18%，这是国产化部署的 隐形坑点 。",
+  "navigation_text": "上一题： 如何评估多模态检索结果的相关性并构建人工评估协议？ 下一题： 当序列长度 64k 时，如何采用滑动窗口 KV-cache 节省显存？ 返回题库",
+  "next_url": "https://www.cms365.cn/question/j2o9hqcsldo3iithygcwq2hj",
+  "has_next_question": true,
+  "card_body_text": "/\n\n大模型应用开发\n\n/\n\n推理加速与优化\n\n/\n\nKV-Cache 压缩与量化策略\n\n如何基于敏感度指标选择 8bit 量化哪些通道并给出公式？\n\n解读\n\n国内大模型落地必须兼顾 显存占用 与 业务精度 ，8bit 量化是 推理加速 环节的核心手段。面试官问“选哪些通道”，实质在考察候选人能否把 理论敏感度 转化为 工程可落地的通道级掩码 ，并给出 可复现的公式 ，而非简单调用 torch.quantization。回答时要体现对 LLMOps 持续监控 的闭环思维：量化后如果业务指标下跌，如何快速定位是哪些通道惹的祸。\n\n知识点\n\n敏感度定义 ：量化前后输出余弦相似度下降 ΔC 或下游任务指标下降 ΔKPI。\n\n通道级敏感度 ：对 Conv1d/Linear 的 weight tensor W∈ℝ^{C_out×C_in}，按 输出通道 维度计算敏感度 S_c。\n\nOutlier 与熵 ：国内生产环境普遍用 校准集≤1024 条真实业务语料 ，统计各通道最大值 ∣W_c∣_∞ 或熵 H(W_c)，作为敏感度近似。\n\n硬件对齐 ：NVIDIA A800 的 8bit Tensor Core 要求 通道数 64 对齐 ，掩码需补零到 64 的整数倍，否则算子回退到 FP16，Latency 反而恶化。\n\nLLMOps 回滚 ：把敏感度掩码 M 作为 模型元数据 写入 Model Registry，一旦线上 KPI 下跌，可 秒级回滚 到 M′ 而不重新训练。\n\n答案\n\n步骤一：在校准集 X 上收集浮点输出\n\nY = X · W^T ，‖Y‖_F 作为金标准。\n\n步骤二：对第 c 个输出通道做 8bit 对称量化\n\nW_c^quant = round(W_c / scale_c) · scale_c ，\n\nscale_c = max(∣W_c∣) / 127 。\n\n步骤三：定义通道级敏感度\n\nS_c = 1 − cos(Y_c , Y_c^quant) ，\n\n其中 Y_c^quant = X · (W_c^quant)^T 。\n\n步骤四：引入业务容忍阈值 ε（国内推荐 ε=0.005，对应下游 F1 下降 ≤0.3%）\n\n掩码 M_c = 1_{S_c > ε} ，\n\nM_c=1 的通道保持 FP16，其余走 INT8。\n\n步骤五：硬件对齐\n\n把 M 按 64 通道粒度做 OR 池化 ：\n\nM′ g = max {c∈g} M_c ，g=⌊c/64⌋，\n\n最终 量化通道数 = ∑(1−M′) ，\n\n显存节省率 η = 1 − (∑(1−M′)+2·∑M′)/2C_out ≈ 0.45×(1−∑M′/C_out) 。\n\n步骤六：写入 LLMOps 监控\n\n把 (S_c, M′, η) 作为 量化指纹 随模型一起打包，线上若出现生成重复率上升，可一键回滚 M′。\n\n拓展思考\n\n动态敏感度 ：在 continual learning 场景，新增领域数据后需 周级重新校准 S_c，否则旧 M′ 可能让新知识遗忘。\n\n混合精度升级 ：把敏感度公式推广到 4bit 分组量化 ，S_c 改为 逐组余弦距离 ，掩码粒度从通道降到 group=128，可在 A800 上再省 25% 显存，但需验证 group-wise scale 的共享策略 是否引入 kernel launch 开销。\n\n国产芯片适配 ：昇腾 910B 的 8bit Matmul 要求 N=32 对齐 ，公式中池化粒度需改为 32；若直接套用 NVIDIA 的 64 对齐掩码，会触发 ASCEND_OP_CAST 回退，Latency 增加 18%，这是国产化部署的 隐形坑点 。"
+}

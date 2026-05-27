@@ -1,0 +1,34 @@
+﻿{
+  "id": "qn8h3q3foyn4f1r6kgw9ycey",
+  "title": "给出基于 GradNorm 的动态加权公式，并解释如何初始化初始权重。",
+  "content": "## 解读\n在国内大模型落地场景中，**多任务学习（MTL）**是提升百亿/千亿参数模型业务效果的核心手段。面试官通过 GradNorm 问题，考察候选人是否具备“**把数学公式变成线上收益**”的能力：既要写出严谨的动态加权公式，又要说明初始权重对**首轮微调收敛速度与任务稳定性**的影响，最终落到 LLMOps 里“可监控、可回滚”的实战要求。\n\n## 知识点\n1. **GradNorm**（Gradient Normalization）（Chen et al., 2018）通过平衡不同任务的梯度范数，自动调整损失权重，缓解**任务梯度量级差异**导致的“跷跷板”现象。  \n2. 公式里出现的 **W_i(t)** 是第 i 个任务在 t 步的**动态权重**，**G_i(t)** 是任务 i 的**梯度L2范数**，**Ḡ(t)** 是全部任务梯度范数的**平均值**，**r_i(t)** 是**相对训练速率**，α 是**恢复强度超参**。  \n3. 初始权重直接影响**首轮反向传播的梯度分布**，在国内 GPU 资源紧张、大模型实验成本高的背景下，**零初始化或均等初始化**可以显著降低调参轮次，减少**千卡级 A100 预算浪费**。  \n4. LLMOps 视角：把 GradNorm 权重写入 **TensorBoard/MLflow 的 scalar 指标**，配合**告警阈值**，实现“权重漂移>15% 自动回滚”。\n\n## 答案\n1. 动态加权公式  \n设共有 K 个任务，第 i 个任务在 t 步的损失为 L_i(t)，则总损失  \n  L_total(t) = Σ_{i=1}^K  w_i(t) · L_i(t)  \nGradNorm 通过最小化下列目标更新权重 w_i(t)：  \n  **GradNorm Loss** = Σ_{i=1}^K  |G_i(t) – Ḡ(t) · [r_i(t)]^α|₁  \n其中  \n  G_i(t) = ‖ ∇_{θ_shared} [w_i(t)·L_i(t)] ‖₂  \n  Ḡ(t) = (1/K) Σ_{j=1}^K G_j(t)  \n  r_i(t) = [L_i(t)/L_i(0)] / [(1/K) Σ_{j=1}^K L_j(t)/L_j(0)]  \n权重更新采用**一步梯度下降**：  \n  w_i(t+1) = w_i(t) – η · ∂GradNorm Loss/∂w_i(t)  \n之后做**归一化**：  \n  **w_i(t+1) = K · w_i(t+1) / Σ_{j=1}^K w_j(t+1)**  \n保证 Σ w_i ≡ K，避免量级漂移。\n\n2. 初始权重初始化策略  \n线上百亿模型微调时，**首轮实验统一设 w_i(0)=1.0**（均等初始化），原因：  \n- 业务方通常**先跑 1k step 小批量实验**验证数据 pipeline，均等权重能最快暴露**任务冲突**；  \n- 若某任务数据量极少（如<5%），可**warm-start** 将其 w_i(0) 设为 0.5，其余保持 1.0，防止**梯度被大任务淹没**；  \n- 在 LLMOps 配置里把 w_i(0) 写进 **YAML 版本化文件**，与 checkpoint 一起入库，实现**权重可追溯**。\n\n## 拓展思考\n1. 当 GradNorm 权重在 200 step 内**单调偏离初始值 3 倍以上**时，应触发**自动降级策略**：回退到上一轮 checkpoint，并**临时冻结该任务**的权重更新，避免**灾难性遗忘**主任务。  \n2. 在**千亿 MoE 结构**中，共享参数量巨大，直接计算 G_i(t) 开销高，可**采样 10% expert 通道**估算梯度范数，把 GradNorm 计算耗时从 8 min 降到 40 s，满足**国内夜间窗口 2 小时内完成一轮微调**的 SLA。  \n3. 结合**国产芯片**（如华为昇腾 910B）的**混合精度**特性，需把 GradNorm 的 L2 范数计算放到 **FP32 master weights** 上，避免**下溢**导致权重更新失效，这一条可写入**《国产算力大模型适配规范》**的 checklist。",
+  "chapter": {
+    "id": "rusma93wqkgbly6n0uio3zvd",
+    "title": "多任务微调时的数据混合比例与损失加权",
+    "parent": {
+      "id": "qj6eotvvvjj4ni0cfriiqoww",
+      "title": "模型微调技术"
+    }
+  },
+  "notebook": {
+    "id": "p2f3x0sibgh6jwd640426rg8",
+    "title": "大模型应用开发",
+    "isEnabled": true,
+    "latestVersion": null
+  },
+  "previousArticle": {
+    "id": "zlszok640ui3p8u6xts9ukff",
+    "title": "当 batch size=1 仍 OOM 时，如何结合梯度检查点与微批次累积？"
+  },
+  "nextArticle": {
+    "id": "j4j74viwjvqk3pl8pj106u2k",
+    "title": "当三类任务样本量差异 100× 时，如何设置 softmax 温度系数防止过拟合？"
+  },
+  "url": "https://www.cms365.cn/question/qn8h3q3foyn4f1r6kgw9ycey",
+  "class_name": "ant-card-body",
+  "class_text": "/\n\n大模型应用开发\n\n/\n\n模型微调技术\n\n/\n\n多任务微调时的数据混合比例与损失加权\n\n给出基于 GradNorm 的动态加权公式，并解释如何初始化初始权重。\n\n解读\n\n在国内大模型落地场景中， 多任务学习（MTL） 是提升百亿/千亿参数模型业务效果的核心手段。面试官通过 GradNorm 问题，考察候选人是否具备“ 把数学公式变成线上收益 ”的能力：既要写出严谨的动态加权公式，又要说明初始权重对 首轮微调收敛速度与任务稳定性 的影响，最终落到 LLMOps 里“可监控、可回滚”的实战要求。\n\n知识点\n\nGradNorm （Gradient Normalization）（Chen et al., 2018）通过平衡不同任务的梯度范数，自动调整损失权重，缓解 任务梯度量级差异 导致的“跷跷板”现象。\n\n公式里出现的 W_i(t) 是第 i 个任务在 t 步的 动态权重 ， G_i(t) 是任务 i 的 梯度L2范数 ， Ḡ(t) 是全部任务梯度范数的 平均值 ， r_i(t) 是 相对训练速率 ，α 是 恢复强度超参 。\n\n初始权重直接影响 首轮反向传播的梯度分布 ，在国内 GPU 资源紧张、大模型实验成本高的背景下， 零初始化或均等初始化 可以显著降低调参轮次，减少 千卡级 A100 预算浪费 。\n\nLLMOps 视角：把 GradNorm 权重写入 TensorBoard/MLflow 的 scalar 指标 ，配合 告警阈值 ，实现“权重漂移>15% 自动回滚”。\n\n答案\n\n动态加权公式\n\n设共有 K 个任务，第 i 个任务在 t 步的损失为 L_i(t)，则总损失\n\nL_total(t) = Σ_{i=1}^K w_i(t) · L_i(t)\n\nGradNorm 通过最小化下列目标更新权重 w_i(t)：\n\nGradNorm Loss = Σ_{i=1}^K |G_i(t) – Ḡ(t) · [r_i(t)]^α|₁\n\n其中\n\nG_i(t) = ‖ ∇ {θ_shared} [w_i(t)·L_i(t)] ‖₂\n\nḠ(t) = (1/K) Σ {j=1}^K G_j(t)\n\nr_i(t) = [L_i(t)/L_i(0)] / [(1/K) Σ_{j=1}^K L_j(t)/L_j(0)]\n\n权重更新采用 一步梯度下降 ：\n\nw_i(t+1) = w_i(t) – η · ∂GradNorm Loss/∂w_i(t)\n\n之后做 归一化 ：\n\nw_i(t+1) = K · w_i(t+1) / Σ_{j=1}^K w_j(t+1)\n\n保证 Σ w_i ≡ K，避免量级漂移。\n\n初始权重初始化策略\n\n线上百亿模型微调时， 首轮实验统一设 w_i(0)=1.0 （均等初始化），原因：\n\n业务方通常 先跑 1k step 小批量实验 验证数据 pipeline，均等权重能最快暴露 任务冲突 ；\n\n若某任务数据量极少（如<5%），可 warm-start 将其 w_i(0) 设为 0.5，其余保持 1.0，防止 梯度被大任务淹没 ；\n\n在 LLMOps 配置里把 w_i(0) 写进 YAML 版本化文件 ，与 checkpoint 一起入库，实现 权重可追溯 。\n\n拓展思考\n\n当 GradNorm 权重在 200 step 内 单调偏离初始值 3 倍以上 时，应触发 自动降级策略 ：回退到上一轮 checkpoint，并 临时冻结该任务 的权重更新，避免 灾难性遗忘 主任务。\n\n在 千亿 MoE 结构 中，共享参数量巨大，直接计算 G_i(t) 开销高，可 采样 10% expert 通道 估算梯度范数，把 GradNorm 计算耗时从 8 min 降到 40 s，满足 国内夜间窗口 2 小时内完成一轮微调 的 SLA。\n\n结合 国产芯片 （如华为昇腾 910B）的 混合精度 特性，需把 GradNorm 的 L2 范数计算放到 FP32 master weights 上，避免 下溢 导致权重更新失效，这一条可写入**《国产算力大模型适配规范》**的 checklist。",
+  "navigation_text": "上一题： 当 batch size=1 仍 OOM 时，如何结合梯度检查点与微批次累积？ 下一题： 当三类任务样本量差异 100× 时，如何设置 softmax 温度系数防止过拟合？ 返回题库",
+  "next_url": "https://www.cms365.cn/question/j4j74viwjvqk3pl8pj106u2k",
+  "has_next_question": true,
+  "card_body_text": "/\n\n大模型应用开发\n\n/\n\n模型微调技术\n\n/\n\n多任务微调时的数据混合比例与损失加权\n\n给出基于 GradNorm 的动态加权公式，并解释如何初始化初始权重。\n\n解读\n\n在国内大模型落地场景中， 多任务学习（MTL） 是提升百亿/千亿参数模型业务效果的核心手段。面试官通过 GradNorm 问题，考察候选人是否具备“ 把数学公式变成线上收益 ”的能力：既要写出严谨的动态加权公式，又要说明初始权重对 首轮微调收敛速度与任务稳定性 的影响，最终落到 LLMOps 里“可监控、可回滚”的实战要求。\n\n知识点\n\nGradNorm （Gradient Normalization）（Chen et al., 2018）通过平衡不同任务的梯度范数，自动调整损失权重，缓解 任务梯度量级差异 导致的“跷跷板”现象。\n\n公式里出现的 W_i(t) 是第 i 个任务在 t 步的 动态权重 ， G_i(t) 是任务 i 的 梯度L2范数 ， Ḡ(t) 是全部任务梯度范数的 平均值 ， r_i(t) 是 相对训练速率 ，α 是 恢复强度超参 。\n\n初始权重直接影响 首轮反向传播的梯度分布 ，在国内 GPU 资源紧张、大模型实验成本高的背景下， 零初始化或均等初始化 可以显著降低调参轮次，减少 千卡级 A100 预算浪费 。\n\nLLMOps 视角：把 GradNorm 权重写入 TensorBoard/MLflow 的 scalar 指标 ，配合 告警阈值 ，实现“权重漂移>15% 自动回滚”。\n\n答案\n\n动态加权公式\n\n设共有 K 个任务，第 i 个任务在 t 步的损失为 L_i(t)，则总损失\n\nL_total(t) = Σ_{i=1}^K w_i(t) · L_i(t)\n\nGradNorm 通过最小化下列目标更新权重 w_i(t)：\n\nGradNorm Loss = Σ_{i=1}^K |G_i(t) – Ḡ(t) · [r_i(t)]^α|₁\n\n其中\n\nG_i(t) = ‖ ∇ {θ_shared} [w_i(t)·L_i(t)] ‖₂\n\nḠ(t) = (1/K) Σ {j=1}^K G_j(t)\n\nr_i(t) = [L_i(t)/L_i(0)] / [(1/K) Σ_{j=1}^K L_j(t)/L_j(0)]\n\n权重更新采用 一步梯度下降 ：\n\nw_i(t+1) = w_i(t) – η · ∂GradNorm Loss/∂w_i(t)\n\n之后做 归一化 ：\n\nw_i(t+1) = K · w_i(t+1) / Σ_{j=1}^K w_j(t+1)\n\n保证 Σ w_i ≡ K，避免量级漂移。\n\n初始权重初始化策略\n\n线上百亿模型微调时， 首轮实验统一设 w_i(0)=1.0 （均等初始化），原因：\n\n业务方通常 先跑 1k step 小批量实验 验证数据 pipeline，均等权重能最快暴露 任务冲突 ；\n\n若某任务数据量极少（如<5%），可 warm-start 将其 w_i(0) 设为 0.5，其余保持 1.0，防止 梯度被大任务淹没 ；\n\n在 LLMOps 配置里把 w_i(0) 写进 YAML 版本化文件 ，与 checkpoint 一起入库，实现 权重可追溯 。\n\n拓展思考\n\n当 GradNorm 权重在 200 step 内 单调偏离初始值 3 倍以上 时，应触发 自动降级策略 ：回退到上一轮 checkpoint，并 临时冻结该任务 的权重更新，避免 灾难性遗忘 主任务。\n\n在 千亿 MoE 结构 中，共享参数量巨大，直接计算 G_i(t) 开销高，可 采样 10% expert 通道 估算梯度范数，把 GradNorm 计算耗时从 8 min 降到 40 s，满足 国内夜间窗口 2 小时内完成一轮微调 的 SLA。\n\n结合 国产芯片 （如华为昇腾 910B）的 混合精度 特性，需把 GradNorm 的 L2 范数计算放到 FP32 master weights 上，避免 下溢 导致权重更新失效，这一条可写入**《国产算力大模型适配规范》**的 checklist。"
+}

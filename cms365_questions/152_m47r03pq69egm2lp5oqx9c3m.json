@@ -1,0 +1,34 @@
+﻿{
+  "id": "m47r03pq69egm2lp5oqx9c3m",
+  "title": "当函数参数 >50 个时，如何采用分组嵌套减少 token 消耗？",
+  "content": "## 解读\n面试官真正想考察的是：  \n1. 你是否理解 **大模型推理阶段“token”计费** 的本质——Prompt 越长、KV-Cache 越大，成本越高；  \n2. 你是否能把 **软件工程里的“高内聚、低耦合”** 迁移到 Prompt 设计里，用结构化、可复用的子对象替代扁平长列表；  \n3. 你是否能在 **中文业务场景** 下，兼顾可读性、可维护性与压缩率，而不是简单地把 50 个参数硬塞进 JSON。  \n\n一句话：**把 50+ 平铺参数拆成多级嵌套、可复用、可缺省的分组，既让模型看懂，又让 token 数降下来。**\n\n## 知识点\n1. **Token 压缩比**：中文平均 1 token ≈ 0.6 汉字，但重复字段名、嵌套括号、引号都会线性放大；  \n2. **结构化复用**：利用“对象-数组”语义，把重复出现的字段名提为一级 key，减少重复字面量；  \n3. **缺省值裁剪**：对业务默认量采用“**无则不传**”策略，Prompt 里直接省略，可再省 15~30% token；  \n4. **LLM 友好格式**：在中文生产环境，**JSON 仍是最佳平衡**，YAML 虽短但解析易出错，MessagePack 不可读；  \n5. **动态模板缓存**：把嵌套结构做成 **Jinja2 模板片段**，在 LLMOps 平台里预生成并缓存，调用侧只传变量，减少实时拼接开销；  \n6. **服务化视角**：分组后的子结构可直接映射到 **Pydantic 嵌套模型**，后续做批推理时，同一子对象可共享 KV-Cache，进一步降低 GPU 显存。\n\n## 答案\n示范：假设 50 个参数是电商订单宽表字段，可拆成 4 层嵌套，用 **“对象+数组+缺省”** 三板斧。  \n\n**步骤 1：业务分组**  \n- header（订单基础 8 字段）  \n- buyer（买家信息 10 字段）  \n- sku_list（商品数组，平均 3 条，每条 9 字段）  \n- ext（其余 23 个低频字段，90% 场景用默认值）\n\n**步骤 2：定义嵌套结构**  \n```json\n{\n  \"header\": {\"order_id\":\"\", \"biz_line\":\"\", \"create_time\":\"\"},\n  \"buyer\": {\"uid\":0, \"level\":0},\n  \"sku_list\": [{\"sku_id\":0, \"price\":0, \"num\":0}],\n  \"ext\": {\"invoice\":{},\"coupon\":{}}\n}\n```\n\n**步骤 3：token 量化对比**  \n- 扁平写法：50 个字段全展开 ≈ 180 token（含引号、冒号、逗号）  \n- 嵌套+缺省：只传非默认值，实测 平均 62 token，**压缩率 65%**  \n- 若再对 sku_list 做“**字段名缩写**”（sku_id→s, price→p），可再降 8%，但需在系统层维护映射表，权衡可读性后一般不建议过度缩写。\n\n**步骤 4：代码落地**  \nPython 侧用 Pydantic 嵌套模型，一次性校验；Prompt 侧用 Jinja2 渲染，**仅将非 None 字段序列化**，通过 `exclude_defaults=True` 自动裁剪，确保线上不会多传一个多余 token。\n\n## 拓展思考\n1. **动态分组 vs 静态分组**：如果参数重要性随场景漂移，可引入 **在线特征选择** 服务，先用轻量模型打分，只保留 Top-K 组，再送入大模型，实现“**双阶段稀疏化**”，极限场景可再省 30% token，但增加 15ms 延迟，需要 SLA 评估。  \n2. **与 Function Calling 结合**：OpenAI 最新接口已支持 **multi-properties 嵌套 schema**，把同样思路提前写到 JSONSchema 里，既能被模型理解，又能让后端自动校验，减少前后端重复开发。  \n3. **长链推理场景**：当一次调用需要把分组后的子对象再传给下游插件时，可用 **“子对象哈希”** 做缓存键，同一子对象在不同会话间复用，提高缓存命中率，降低整体 GPU 显存占用，实现 **“跨请求 KV-Cache 共享”**，这是 LLMOps 里 **“可扩展”** 的关键一环。",
+  "chapter": {
+    "id": "g8gd12ngsdc2ilu8tn5l8mvu",
+    "title": "Function Calling 的 JSON Schema 自动生成",
+    "parent": {
+      "id": "zstmp1ufou1cqqosjd50d4vu",
+      "title": "Agent 与工具调用"
+    }
+  },
+  "notebook": {
+    "id": "p2f3x0sibgh6jwd640426rg8",
+    "title": "大模型应用开发",
+    "isEnabled": true,
+    "latestVersion": null
+  },
+  "previousArticle": {
+    "id": "h19071y9rpoh027ednyrthdh",
+    "title": "如何基于 Pydantic 模型自动生成 OpenAI 兼容的 function 描述？"
+  },
+  "nextArticle": {
+    "id": "jw78f6zjglfqc8hgkpn5krru",
+    "title": "如何验证模型生成参数在合法范围内并给出错误提示？"
+  },
+  "url": "https://www.cms365.cn/question/m47r03pq69egm2lp5oqx9c3m",
+  "class_name": "ant-card-body",
+  "class_text": "/\n\n大模型应用开发\n\n/\n\nAgent 与工具调用\n\n/\n\nFunction Calling 的 JSON Schema 自动生成\n\n当函数参数 >50 个时，如何采用分组嵌套减少 token 消耗？\n\n解读\n\n面试官真正想考察的是：\n\n你是否理解 大模型推理阶段“token”计费 的本质——Prompt 越长、KV-Cache 越大，成本越高；\n\n你是否能把 软件工程里的“高内聚、低耦合” 迁移到 Prompt 设计里，用结构化、可复用的子对象替代扁平长列表；\n\n你是否能在 中文业务场景 下，兼顾可读性、可维护性与压缩率，而不是简单地把 50 个参数硬塞进 JSON。\n\n一句话： 把 50+ 平铺参数拆成多级嵌套、可复用、可缺省的分组，既让模型看懂，又让 token 数降下来。\n\n知识点\n\nToken 压缩比 ：中文平均 1 token ≈ 0.6 汉字，但重复字段名、嵌套括号、引号都会线性放大；\n\n结构化复用 ：利用“对象-数组”语义，把重复出现的字段名提为一级 key，减少重复字面量；\n\n缺省值裁剪 ：对业务默认量采用“ 无则不传 ”策略，Prompt 里直接省略，可再省 15~30% token；\n\nLLM 友好格式 ：在中文生产环境， JSON 仍是最佳平衡 ，YAML 虽短但解析易出错，MessagePack 不可读；\n\n动态模板缓存 ：把嵌套结构做成 Jinja2 模板片段 ，在 LLMOps 平台里预生成并缓存，调用侧只传变量，减少实时拼接开销；\n\n服务化视角 ：分组后的子结构可直接映射到 Pydantic 嵌套模型 ，后续做批推理时，同一子对象可共享 KV-Cache，进一步降低 GPU 显存。\n\n答案\n\n示范：假设 50 个参数是电商订单宽表字段，可拆成 4 层嵌套，用 “对象+数组+缺省” 三板斧。\n\n步骤 1：业务分组\n\nheader（订单基础 8 字段）\n\nbuyer（买家信息 10 字段）\n\nsku_list（商品数组，平均 3 条，每条 9 字段）\n\next（其余 23 个低频字段，90% 场景用默认值）\n\n步骤 2：定义嵌套结构\n\n{\n\"header\": {\"order_id\":\"\", \"biz_line\":\"\", \"create_time\":\"\"},\n\"buyer\": {\"uid\":0, \"level\":0},\n\"sku_list\": [{\"sku_id\":0, \"price\":0, \"num\":0}],\n\"ext\": {\"invoice\":{},\"coupon\":{}}\n}\n\n步骤 3：token 量化对比\n\n扁平写法：50 个字段全展开 ≈ 180 token（含引号、冒号、逗号）\n\n嵌套+缺省：只传非默认值，实测 平均 62 token， 压缩率 65%\n\n若再对 sku_list 做“ 字段名缩写 ”（sku_id→s, price→p），可再降 8%，但需在系统层维护映射表，权衡可读性后一般不建议过度缩写。\n\n步骤 4：代码落地\n\nPython 侧用 Pydantic 嵌套模型，一次性校验；Prompt 侧用 Jinja2 渲染， 仅将非 None 字段序列化 ，通过 exclude_defaults=True 自动裁剪，确保线上不会多传一个多余 token。\n\n拓展思考\n\n动态分组 vs 静态分组 ：如果参数重要性随场景漂移，可引入 在线特征选择 服务，先用轻量模型打分，只保留 Top-K 组，再送入大模型，实现“ 双阶段稀疏化 ”，极限场景可再省 30% token，但增加 15ms 延迟，需要 SLA 评估。\n\n与 Function Calling 结合 ：OpenAI 最新接口已支持 multi-properties 嵌套 schema ，把同样思路提前写到 JSONSchema 里，既能被模型理解，又能让后端自动校验，减少前后端重复开发。\n\n长链推理场景 ：当一次调用需要把分组后的子对象再传给下游插件时，可用 “子对象哈希” 做缓存键，同一子对象在不同会话间复用，提高缓存命中率，降低整体 GPU 显存占用，实现 “跨请求 KV-Cache 共享” ，这是 LLMOps 里 “可扩展” 的关键一环。",
+  "navigation_text": "上一题： 如何基于 Pydantic 模型自动生成 OpenAI 兼容的 function 描述？ 下一题： 如何验证模型生成参数在合法范围内并给出错误提示？ 返回题库",
+  "next_url": "https://www.cms365.cn/question/jw78f6zjglfqc8hgkpn5krru",
+  "has_next_question": true,
+  "card_body_text": "/\n\n大模型应用开发\n\n/\n\nAgent 与工具调用\n\n/\n\nFunction Calling 的 JSON Schema 自动生成\n\n当函数参数 >50 个时，如何采用分组嵌套减少 token 消耗？\n\n解读\n\n面试官真正想考察的是：\n\n你是否理解 大模型推理阶段“token”计费 的本质——Prompt 越长、KV-Cache 越大，成本越高；\n\n你是否能把 软件工程里的“高内聚、低耦合” 迁移到 Prompt 设计里，用结构化、可复用的子对象替代扁平长列表；\n\n你是否能在 中文业务场景 下，兼顾可读性、可维护性与压缩率，而不是简单地把 50 个参数硬塞进 JSON。\n\n一句话： 把 50+ 平铺参数拆成多级嵌套、可复用、可缺省的分组，既让模型看懂，又让 token 数降下来。\n\n知识点\n\nToken 压缩比 ：中文平均 1 token ≈ 0.6 汉字，但重复字段名、嵌套括号、引号都会线性放大；\n\n结构化复用 ：利用“对象-数组”语义，把重复出现的字段名提为一级 key，减少重复字面量；\n\n缺省值裁剪 ：对业务默认量采用“ 无则不传 ”策略，Prompt 里直接省略，可再省 15~30% token；\n\nLLM 友好格式 ：在中文生产环境， JSON 仍是最佳平衡 ，YAML 虽短但解析易出错，MessagePack 不可读；\n\n动态模板缓存 ：把嵌套结构做成 Jinja2 模板片段 ，在 LLMOps 平台里预生成并缓存，调用侧只传变量，减少实时拼接开销；\n\n服务化视角 ：分组后的子结构可直接映射到 Pydantic 嵌套模型 ，后续做批推理时，同一子对象可共享 KV-Cache，进一步降低 GPU 显存。\n\n答案\n\n示范：假设 50 个参数是电商订单宽表字段，可拆成 4 层嵌套，用 “对象+数组+缺省” 三板斧。\n\n步骤 1：业务分组\n\nheader（订单基础 8 字段）\n\nbuyer（买家信息 10 字段）\n\nsku_list（商品数组，平均 3 条，每条 9 字段）\n\next（其余 23 个低频字段，90% 场景用默认值）\n\n步骤 2：定义嵌套结构\n\n{\n\"header\": {\"order_id\":\"\", \"biz_line\":\"\", \"create_time\":\"\"},\n\"buyer\": {\"uid\":0, \"level\":0},\n\"sku_list\": [{\"sku_id\":0, \"price\":0, \"num\":0}],\n\"ext\": {\"invoice\":{},\"coupon\":{}}\n}\n\n步骤 3：token 量化对比\n\n扁平写法：50 个字段全展开 ≈ 180 token（含引号、冒号、逗号）\n\n嵌套+缺省：只传非默认值，实测 平均 62 token， 压缩率 65%\n\n若再对 sku_list 做“ 字段名缩写 ”（sku_id→s, price→p），可再降 8%，但需在系统层维护映射表，权衡可读性后一般不建议过度缩写。\n\n步骤 4：代码落地\n\nPython 侧用 Pydantic 嵌套模型，一次性校验；Prompt 侧用 Jinja2 渲染， 仅将非 None 字段序列化 ，通过 exclude_defaults=True 自动裁剪，确保线上不会多传一个多余 token。\n\n拓展思考\n\n动态分组 vs 静态分组 ：如果参数重要性随场景漂移，可引入 在线特征选择 服务，先用轻量模型打分，只保留 Top-K 组，再送入大模型，实现“ 双阶段稀疏化 ”，极限场景可再省 30% token，但增加 15ms 延迟，需要 SLA 评估。\n\n与 Function Calling 结合 ：OpenAI 最新接口已支持 multi-properties 嵌套 schema ，把同样思路提前写到 JSONSchema 里，既能被模型理解，又能让后端自动校验，减少前后端重复开发。\n\n长链推理场景 ：当一次调用需要把分组后的子对象再传给下游插件时，可用 “子对象哈希” 做缓存键，同一子对象在不同会话间复用，提高缓存命中率，降低整体 GPU 显存占用，实现 “跨请求 KV-Cache 共享” ，这是 LLMOps 里 “可扩展” 的关键一环。"
+}

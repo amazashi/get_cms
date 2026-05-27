@@ -1,0 +1,34 @@
+﻿{
+  "id": "zgsym7jk9ufo3883zr525swj",
+  "title": "如何用 DeepSpeed ZeRO-3 估算 175B 模型在 128 卡 A100 下的最小显存占用？",
+  "content": "## 解读\n面试官问的是“最小显存占用”，而不是“能不能跑”。  \n在国内一线厂的真实面试里，这题考察三层能力：  \n1. 对 ZeRO-3 切分粒度的**量化直觉**——参数、梯度、优化器状态各自被切成多少份；  \n2. 对 A100 80 GB 实际可用显存的**经验折扣**——框架、通信缓冲、激活 checkpoint、CUDA kernel 预留；  \n3. 能否在 30 秒内给出**可落地的估算公式**，并指出风险点，体现“LLMOps 工程化”思维。\n\n## 知识点\n1. ZeRO-3 把**参数、梯度、优化器状态**全部按层切分到所有数据并行 rank，每张卡只存 1/N。  \n2. 175 B 参数以**FP16 存储**，单参数 2 byte；优化器状态用**AdamW**，需保存 FP32 的 momentum 与 variance，共 12 byte/参数。  \n3. 激活值在**activation checkpointing**开启时，显存与序列长度、batch size 成正比，可暂时按“固定 4 GB/卡”经验值预留。  \n4. A100 80 GB 在 DeepSpeed 下**实际可用约 72 GB**——PyTorch 框架、NCCL buffer、CUDA context 会吃掉 6~8 GB。  \n5. 最小显存占用 = **模型状态显存 + 激活显存 + 通信缓冲显存**，其中模型状态显存 = (2 + 2 + 12) byte × 175 B ÷ 128 ≈ **21.9 GB**。\n\n## 答案\n步骤一：计算每张卡分到的模型状态  \n- 参数 FP16：175 B × 2 byte ÷ 128 = **2.73 GB**  \n- 梯度 FP16：同上，**2.73 GB**  \n- 优化器状态 FP32：175 B × 12 byte ÷ 128 = **16.4 GB**  \n模型状态合计 ≈ **21.9 GB**\n\n步骤二：加激活与通信缓冲  \n- activation checkpointing 下经验预留 **4 GB**  \n- DeepSpeed ZeRO-3 的**“参数预取”缓冲**默认 1 GB/卡  \n总需求 ≈ 21.9 + 4 + 1 = **26.9 GB**\n\n步骤三：对比可用显存  \nA100 80 GB 实测可用 72 GB，26.9 GB 仅占 **37 %**，因此**128 卡可以安全跑下 175 B 模型**，且**最小显存占用为 27 GB 左右**；若继续压测，可把激活压缩到 2 GB、关闭冗余日志，**理论下限可逼近 24 GB**。\n\n## 拓展思考\n1. 如果换成**ZeRO-3 + CPU Offload**，可把优化器状态卸载到内存，显存瞬间降到 **6.5 GB/卡**，但训练速度下降 30 %~50 %，需评估业务对吞吐的容忍度。  \n2. 国内大厂常把**序列长度拉到 8 k 以上**，激活显存会平方级增长，此时 27 GB 预算会被迅速击穿，必须打开**序列并行**或**TP+PP**混合并行。  \n3. 面试时若再追问“如何验证”，可答：用 `deepspeed.profiling.flops_profiler` 实测，配合 `nvidia-smi dmon` 看峰值，再用**DeepSpeed 的 memory profiler** 打印 `Model States | Activations | Unaccounted` 三项，误差可控制在 1 GB 以内，体现**可观测性**意识。",
+  "chapter": {
+    "id": "m5gho56gqvvl0ehvsdywe5hc",
+    "title": "全参数微调与部分微调的效果-成本权衡实验",
+    "parent": {
+      "id": "qj6eotvvvjj4ni0cfriiqoww",
+      "title": "模型微调技术"
+    }
+  },
+  "notebook": {
+    "id": "p2f3x0sibgh6jwd640426rg8",
+    "title": "大模型应用开发",
+    "isEnabled": true,
+    "latestVersion": null
+  },
+  "previousArticle": {
+    "id": "zketcs6s0f2opgwnkw5geynr",
+    "title": "设计一个分层冻结实验，验证解冻前 6 层与解冻后 6 层的 PPL 差异。"
+  },
+  "nextArticle": {
+    "id": "zlszok640ui3p8u6xts9ukff",
+    "title": "当 batch size=1 仍 OOM 时，如何结合梯度检查点与微批次累积？"
+  },
+  "url": "https://www.cms365.cn/question/zgsym7jk9ufo3883zr525swj",
+  "class_name": "ant-card-body",
+  "class_text": "/\n\n大模型应用开发\n\n/\n\n模型微调技术\n\n/\n\n全参数微调与部分微调的效果-成本权衡实验\n\n如何用 DeepSpeed ZeRO-3 估算 175B 模型在 128 卡 A100 下的最小显存占用？\n\n解读\n\n面试官问的是“最小显存占用”，而不是“能不能跑”。\n\n在国内一线厂的真实面试里，这题考察三层能力：\n\n对 ZeRO-3 切分粒度的 量化直觉 ——参数、梯度、优化器状态各自被切成多少份；\n\n对 A100 80 GB 实际可用显存的 经验折扣 ——框架、通信缓冲、激活 checkpoint、CUDA kernel 预留；\n\n能否在 30 秒内给出 可落地的估算公式 ，并指出风险点，体现“LLMOps 工程化”思维。\n\n知识点\n\nZeRO-3 把 参数、梯度、优化器状态 全部按层切分到所有数据并行 rank，每张卡只存 1/N。\n\n175 B 参数以 FP16 存储 ，单参数 2 byte；优化器状态用 AdamW ，需保存 FP32 的 momentum 与 variance，共 12 byte/参数。\n\n激活值在 activation checkpointing 开启时，显存与序列长度、batch size 成正比，可暂时按“固定 4 GB/卡”经验值预留。\n\nA100 80 GB 在 DeepSpeed 下 实际可用约 72 GB ——PyTorch 框架、NCCL buffer、CUDA context 会吃掉 6~8 GB。\n\n最小显存占用 = 模型状态显存 + 激活显存 + 通信缓冲显存 ，其中模型状态显存 = (2 + 2 + 12) byte × 175 B ÷ 128 ≈ 21.9 GB 。\n\n答案\n\n步骤一：计算每张卡分到的模型状态\n\n参数 FP16：175 B × 2 byte ÷ 128 = 2.73 GB\n\n梯度 FP16：同上， 2.73 GB\n\n优化器状态 FP32：175 B × 12 byte ÷ 128 = 16.4 GB\n\n模型状态合计 ≈ 21.9 GB\n\n步骤二：加激活与通信缓冲\n\nactivation checkpointing 下经验预留 4 GB\n\nDeepSpeed ZeRO-3 的**“参数预取”缓冲**默认 1 GB/卡\n\n总需求 ≈ 21.9 + 4 + 1 = 26.9 GB\n\n步骤三：对比可用显存\n\nA100 80 GB 实测可用 72 GB，26.9 GB 仅占 37 % ，因此 128 卡可以安全跑下 175 B 模型 ，且 最小显存占用为 27 GB 左右 ；若继续压测，可把激活压缩到 2 GB、关闭冗余日志， 理论下限可逼近 24 GB 。\n\n拓展思考\n\n如果换成 ZeRO-3 + CPU Offload ，可把优化器状态卸载到内存，显存瞬间降到 6.5 GB/卡 ，但训练速度下降 30 %~50 %，需评估业务对吞吐的容忍度。\n\n国内大厂常把 序列长度拉到 8 k 以上 ，激活显存会平方级增长，此时 27 GB 预算会被迅速击穿，必须打开 序列并行 或 TP+PP 混合并行。\n\n面试时若再追问“如何验证”，可答：用 deepspeed.profiling.flops_profiler 实测，配合 nvidia-smi dmon 看峰值，再用 DeepSpeed 的 memory profiler 打印 Model States | Activations | Unaccounted 三项，误差可控制在 1 GB 以内，体现 可观测性 意识。",
+  "navigation_text": "上一题： 设计一个分层冻结实验，验证解冻前 6 层与解冻后 6 层的 PPL 差异。 下一题： 当 batch size=1 仍 OOM 时，如何结合梯度检查点与微批次累积？ 返回题库",
+  "next_url": "https://www.cms365.cn/question/zlszok640ui3p8u6xts9ukff",
+  "has_next_question": true,
+  "card_body_text": "/\n\n大模型应用开发\n\n/\n\n模型微调技术\n\n/\n\n全参数微调与部分微调的效果-成本权衡实验\n\n如何用 DeepSpeed ZeRO-3 估算 175B 模型在 128 卡 A100 下的最小显存占用？\n\n解读\n\n面试官问的是“最小显存占用”，而不是“能不能跑”。\n\n在国内一线厂的真实面试里，这题考察三层能力：\n\n对 ZeRO-3 切分粒度的 量化直觉 ——参数、梯度、优化器状态各自被切成多少份；\n\n对 A100 80 GB 实际可用显存的 经验折扣 ——框架、通信缓冲、激活 checkpoint、CUDA kernel 预留；\n\n能否在 30 秒内给出 可落地的估算公式 ，并指出风险点，体现“LLMOps 工程化”思维。\n\n知识点\n\nZeRO-3 把 参数、梯度、优化器状态 全部按层切分到所有数据并行 rank，每张卡只存 1/N。\n\n175 B 参数以 FP16 存储 ，单参数 2 byte；优化器状态用 AdamW ，需保存 FP32 的 momentum 与 variance，共 12 byte/参数。\n\n激活值在 activation checkpointing 开启时，显存与序列长度、batch size 成正比，可暂时按“固定 4 GB/卡”经验值预留。\n\nA100 80 GB 在 DeepSpeed 下 实际可用约 72 GB ——PyTorch 框架、NCCL buffer、CUDA context 会吃掉 6~8 GB。\n\n最小显存占用 = 模型状态显存 + 激活显存 + 通信缓冲显存 ，其中模型状态显存 = (2 + 2 + 12) byte × 175 B ÷ 128 ≈ 21.9 GB 。\n\n答案\n\n步骤一：计算每张卡分到的模型状态\n\n参数 FP16：175 B × 2 byte ÷ 128 = 2.73 GB\n\n梯度 FP16：同上， 2.73 GB\n\n优化器状态 FP32：175 B × 12 byte ÷ 128 = 16.4 GB\n\n模型状态合计 ≈ 21.9 GB\n\n步骤二：加激活与通信缓冲\n\nactivation checkpointing 下经验预留 4 GB\n\nDeepSpeed ZeRO-3 的**“参数预取”缓冲**默认 1 GB/卡\n\n总需求 ≈ 21.9 + 4 + 1 = 26.9 GB\n\n步骤三：对比可用显存\n\nA100 80 GB 实测可用 72 GB，26.9 GB 仅占 37 % ，因此 128 卡可以安全跑下 175 B 模型 ，且 最小显存占用为 27 GB 左右 ；若继续压测，可把激活压缩到 2 GB、关闭冗余日志， 理论下限可逼近 24 GB 。\n\n拓展思考\n\n如果换成 ZeRO-3 + CPU Offload ，可把优化器状态卸载到内存，显存瞬间降到 6.5 GB/卡 ，但训练速度下降 30 %~50 %，需评估业务对吞吐的容忍度。\n\n国内大厂常把 序列长度拉到 8 k 以上 ，激活显存会平方级增长，此时 27 GB 预算会被迅速击穿，必须打开 序列并行 或 TP+PP 混合并行。\n\n面试时若再追问“如何验证”，可答：用 deepspeed.profiling.flops_profiler 实测，配合 nvidia-smi dmon 看峰值，再用 DeepSpeed 的 memory profiler 打印 Model States | Activations | Unaccounted 三项，误差可控制在 1 GB 以内，体现 可观测性 意识。"
+}
